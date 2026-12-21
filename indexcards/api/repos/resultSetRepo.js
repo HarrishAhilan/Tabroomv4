@@ -504,8 +504,8 @@ const createBracketCache = async (resultSet) => {
 			and round.id = panel.round
 			and panel.id = ballot.panel
 			and ballot.entry = entry.id
-		group by entry.id, round.id
-		order by round.name, panel.bracket, ballot.side
+		group by round.id, panel.id, ballot.side, entry.id
+		order by round.name, panel.bracket, panel.letter, panel.id, ballot.side
 	`.execute(kdb);
 
 	const rounds = {};
@@ -523,27 +523,28 @@ const createBracketCache = async (resultSet) => {
 			order++;
 		}
 
-		const round = stripNulls(rounds[resultData.roundName]);
+		const round = rounds[resultData.roundName];
 
-		if (!round.Sections[resultData.bracket]) {
-			round.Sections[resultData.bracket] = {
+		// Sections are keyed by panel ID, not panel.bracket. Bracket numbers
+		// are often unset (null or 0) on elim panels, and keying on them
+		// folded every section of a round into one, so each entry overwrote
+		// the last and only a couple of entries per round survived. The
+		// bracket position is kept as data, and order preserves the sort.
+		if (!round.Sections[resultData.panelId]) {
+			round.Sections[resultData.panelId] = stripNulls({
 				letter  : resultData.letter,
+				bracket : resultData.bracket,
 				bye     : resultData.bye,
 				room    : resultData.roomName,
+				order   : Object.keys(round.Sections).length + 1,
 				Entries : {},
-			};
+			});
 		}
 
-		const section = stripNulls(round.Sections[resultData.bracket]);
-
-		// CHAIN OF DOOM
-		section.Entries[resultData.side] = {
+		round.Sections[resultData.panelId].Entries[resultData.side] = {
 			id   : resultData.entryId,
 			code : resultData.entryCode,
 		};
-
-		round.Sections[resultData.bracket] = section;
-		rounds[resultData.roundName] = round;
 
 	});
 
